@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { registerSchema, RegisterFormData } from '@/schemas/auth.schema';
 import { useAuth } from '@/hooks/use-auth';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { Button } from '@/components/ui/button';
 import {
   Loader2,
@@ -113,7 +114,7 @@ export default function RegisterPage() {
             </div>
 
             {/* Register Form (Owner/Organizer Only) */}
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
+            <form onSubmit={handleSubmit(onSubmit)} onKeyDown={handleFormArrowNavigation} className="space-y-3.5">
               {/* Full Name Input */}
               <div className="space-y-1 text-left">
                 <label className="text-xs font-semibold text-[#D3E2D0] font-khmer-heading">

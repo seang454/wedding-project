@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useWeddings } from '@/hooks/use-weddings';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { useActiveWedding } from '@/context/wedding-context';
 import { useGuests, useCreateGuest, useBatchImportGuests, useUpdateGuest, useDeleteGuest } from '@/hooks/use-guests';
 import { useUpdateGift, useRecordGift, useDeleteGift } from '@/hooks/use-gifts';
@@ -13,7 +14,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RowsPerPageSelect } from '@/components/common/rows-per-page-select';
 import { CustomSelect } from '@/components/ui/custom-select';
-import { normalizeKhmerDigits, normalizeSearchText } from '@/lib/utils';
+import { formatAmountInput, normalizeKhmerDigits, normalizeSearchText } from '@/lib/utils';
 import {
   getAllProvinces,
   getDistrictsByProvince,
@@ -829,7 +830,7 @@ export default function GuestsPage() {
             </button>
           </div>
 
-          <form onSubmit={handleAddGuest} className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
+          <form onSubmit={handleAddGuest} onKeyDown={handleFormArrowNavigation} className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
             {/* Card 1: Guest Personal Details */}
             <div className="bg-white rounded-2xl p-5 border border-[#E8DFC9] shadow-2xs space-y-4">
               <div className="flex items-center gap-2.5">
@@ -1097,7 +1098,7 @@ export default function GuestsPage() {
           </div>
 
           {editingGuest && (
-            <form onSubmit={handleUpdateGuest} className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
+            <form onSubmit={handleUpdateGuest} onKeyDown={handleFormArrowNavigation} className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
               <div className="flex flex-col lg:flex-row gap-5 items-stretch">
                 {/* CARD 1: Guest Personal Details */}
                 <div className="flex-1 bg-white rounded-2xl p-5 sm:p-6 border border-[#E8DFC9] shadow-2xs space-y-4">
@@ -1346,16 +1347,17 @@ export default function GuestsPage() {
                               <Input
                                 type="text"
                                 inputMode="decimal"
-                                value={editingGuest.usdAmount}
+                                value={editingGuest.usdAmount ? formatAmountInput(editingGuest.usdAmount) : ''}
                                 onChange={(e) => {
-                                  const val = parseFloat(normalizeKhmerDigits(e.target.value));
+                                  const cleaned = normalizeKhmerDigits(e.target.value).replace(/[,\s]/g, '');
+                                  const val = parseFloat(cleaned);
                                   setEditingGuest({
                                     ...editingGuest,
                                     usdAmount: isNaN(val) ? 0 : val,
                                   });
                                 }}
                                 placeholder="ឧ. 50"
-                                className="h-10 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-medium"
+                                className="h-12 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-lg font-bold tracking-wide tabular-nums text-[#182615] placeholder:text-sm placeholder:font-normal"
                               />
                             </div>
                           )}
@@ -1368,16 +1370,17 @@ export default function GuestsPage() {
                               <Input
                                 type="text"
                                 inputMode="decimal"
-                                value={editingGuest.khrAmount}
+                                value={editingGuest.khrAmount ? formatAmountInput(editingGuest.khrAmount) : ''}
                                 onChange={(e) => {
-                                  const val = parseFloat(normalizeKhmerDigits(e.target.value));
+                                  const cleaned = normalizeKhmerDigits(e.target.value).replace(/[,\s]/g, '');
+                                  const val = parseFloat(cleaned);
                                   setEditingGuest({
                                     ...editingGuest,
                                     khrAmount: isNaN(val) ? 0 : val,
                                   });
                                 }}
-                                placeholder="ឧ. 60000"
-                                className="h-10 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-medium"
+                                placeholder="ឧ. 60,000"
+                                className="h-12 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-lg font-bold tracking-wide tabular-nums text-[#182615] placeholder:text-sm placeholder:font-normal"
                               />
                             </div>
                           )}

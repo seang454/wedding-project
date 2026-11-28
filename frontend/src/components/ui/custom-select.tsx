@@ -37,10 +37,12 @@ export function CustomSelect({
 }: CustomSelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [coords, setCoords] = useState<{ top: number; left: number; width: number; openUpward: boolean } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -101,6 +103,48 @@ export function CustomSelect({
       )
     : options;
 
+  useEffect(() => {
+    if (!open) return;
+    const selectedIdx = filteredOptions.findIndex((opt) => opt.value === value);
+    setHighlightedIndex(selectedIdx >= 0 ? selectedIdx : 0);
+  }, [open, search]);
+
+  useEffect(() => {
+    if (!open || highlightedIndex < 0) return;
+    optionRefs.current[highlightedIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [open, highlightedIndex]);
+
+  const handleSelectKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!open) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (filteredOptions.length === 0) return;
+      setHighlightedIndex((prev) => (prev + 1) % filteredOptions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (filteredOptions.length === 0) return;
+      setHighlightedIndex((prev) => (prev - 1 + filteredOptions.length) % filteredOptions.length);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      const chosen = filteredOptions[highlightedIndex];
+      if (chosen) {
+        onChange(chosen.value);
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      triggerRef.current?.focus();
+    } else if (e.key === 'Tab') {
+      setOpen(false);
+    }
+  };
+
   return (
     <>
       <button
@@ -108,9 +152,10 @@ export function CustomSelect({
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen((prev) => !prev)}
+        onKeyDown={handleSelectKeyDown}
         className={cn(
-          'w-full h-11 rounded-xl border border-[#DFD5C3]/90 bg-white/75 hover:bg-white/90 backdrop-blur-xs pl-3.5 pr-3 text-sm font-khmer-body flex items-center justify-between gap-2 transition-all cursor-pointer text-left focus:outline-none',
-          open && 'border-[#C59F54] ring-2 ring-[#C59F54]/15',
+          'w-full h-11 rounded-xl border border-[#DFD5C3]/90 bg-white/75 hover:bg-white/90 backdrop-blur-xs pl-3.5 pr-3 text-sm font-khmer-body flex items-center justify-between gap-2 transition-all cursor-pointer text-left focus:outline-none focus:border-[#C59F54] focus:ring-2 focus:ring-[#C59F54]/30',
+          open && 'border-[#C59F54] ring-2 ring-[#C59F54]/30',
           disabled && 'opacity-50 cursor-not-allowed bg-[#FAF8F3]/60',
           className,
         )}
@@ -149,9 +194,7 @@ export function CustomSelect({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') setOpen(false);
-                  }}
+                  onKeyDown={handleSelectKeyDown}
                   placeholder={searchPlaceholder}
                   className="w-full h-8.5 pl-8 pr-7 rounded-xl bg-[#FAF8F3] border border-[#DFD5C3] focus:border-[#C59F54] focus:outline-none text-xs text-[#212E1E] placeholder:text-[#8A9C84]"
                 />
@@ -172,21 +215,30 @@ export function CustomSelect({
               ) : filteredOptions.length === 0 ? (
                 <div className="px-3 py-2.5 text-xs text-[#8A9C84] text-center">រកមិនឃើញទិន្នន័យ</div>
               ) : (
-                filteredOptions.map((opt) => {
+                filteredOptions.map((opt, idx) => {
                   const isSelected = opt.value === value;
+                  const isHighlighted = idx === highlightedIndex;
                   return (
                     <button
                       key={opt.value}
+                      ref={(el) => {
+                        optionRefs.current[idx] = el;
+                      }}
                       type="button"
+                      onMouseEnter={() => setHighlightedIndex(idx)}
                       onClick={() => {
                         onChange(opt.value);
                         setOpen(false);
+                        triggerRef.current?.focus();
                       }}
                       className={cn(
                         'w-full text-left px-3 py-2 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors cursor-pointer',
                         isSelected
                           ? 'bg-[#EAF0E7] text-[#1E2C1B] font-semibold'
+                          : isHighlighted
+                          ? 'bg-[#F5EFE2] text-[#212E1E]'
                           : 'hover:bg-[#FAF6EE] text-[#3E513A]',
+                        isHighlighted && 'ring-1 ring-[#C59F54]/60',
                       )}
                     >
                       <span className="truncate">{opt.label}</span>

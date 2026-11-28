@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/use-auth';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { useActiveWedding } from '@/context/wedding-context';
 import {
   useClerks,
@@ -504,7 +505,7 @@ export default function ClerksPage() {
             </button>
           </div>
 
-          <form onSubmit={handleSaveClerk} autoComplete="off" className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
+          <form onSubmit={handleSaveClerk} onKeyDown={handleFormArrowNavigation} autoComplete="off" className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
             <div className="flex flex-col lg:flex-row gap-5 items-stretch">
               {/* CARD 1: Clerk Account Info */}
               <div className="flex-1 bg-white rounded-2xl p-5 sm:p-6 border border-[#E8DFC9] shadow-2xs space-y-4">

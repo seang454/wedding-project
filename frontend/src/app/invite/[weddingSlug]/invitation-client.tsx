@@ -3,6 +3,7 @@
 import { use, useState } from 'react';
 import { useWeddings, useBankAccounts } from '@/hooks/use-weddings';
 import { usePresignedUploadUrl } from '@/hooks/use-gifts';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -182,7 +183,7 @@ export default function InvitationClient({
             ) : null}
 
             {/* Gift confirmation form */}
-            <form onSubmit={handleOnlineGift} className="space-y-4 text-left">
+            <form onSubmit={handleOnlineGift} onKeyDown={handleFormArrowNavigation} className="space-y-4 text-left">
               <h3 className="font-bold text-sm text-gray-900 text-center">
                 Send Blessing & Confirm Online Transfer
               </h3>

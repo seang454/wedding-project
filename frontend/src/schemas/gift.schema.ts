@@ -19,11 +19,31 @@ export const recordGiftSchema = z
     amountKHR: z.union([z.string(), z.number()]).optional().transform(parseAmount),
     currency: z.enum(['USD', 'KHR', 'THB', 'EUR']),
     paymentMethod: z.enum(['CASH', 'QR_CODE', 'BANK_TRANSFER']),
-  guestId: z.string().optional(),
-  bankAccountId: z.string().optional(),
-  transactionRef: z.string().optional(),
-  receiptImageUrl: z.string().optional(),
-  wishes: z.string().optional(),
+  guestId: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' ? undefined : v ?? undefined)),
+  bankAccountId: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' ? undefined : v ?? undefined)),
+  transactionRef: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' ? undefined : v ?? undefined)),
+  receiptImageUrl: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' ? undefined : v ?? undefined)),
+  wishes: z
+    .string()
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' ? undefined : v ?? undefined)),
   createGuestProfile: z.boolean(),
   phone: z
     .string()

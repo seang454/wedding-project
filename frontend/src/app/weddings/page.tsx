@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import {
   useWeddings,
   useCreateWedding,
@@ -636,6 +637,7 @@ export default function StandaloneWeddingsPage() {
 
             <form
               onSubmit={handleSubmit(editWedding ? onSubmitEdit : onSubmitCreate)}
+              onKeyDown={handleFormArrowNavigation}
               className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto"
             >
               {/* Card 1: Couple & Event Details */}

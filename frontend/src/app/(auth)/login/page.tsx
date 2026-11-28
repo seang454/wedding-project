@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { loginSchema, LoginFormData } from '@/schemas/auth.schema';
 import { useAuth } from '@/hooks/use-auth';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { Button } from '@/components/ui/button';
 import {
   Loader2,
@@ -102,7 +103,7 @@ export default function LoginPage() {
             </div>
 
             {/* Login Form */}
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={handleSubmit(onSubmit)} onKeyDown={handleFormArrowNavigation} className="space-y-4">
               {/* Username Input */}
               <div className="space-y-1.5 text-left">
                 <label className="text-xs font-semibold text-[#D3E2D0] font-khmer-heading">

@@ -357,7 +357,6 @@ function ClerkReconciliationDetailContent() {
                 <td>${globalIdx}</td>
                 <td><strong>${gift.guest?.name || gift.guestNameSnapshot}</strong></td>
                 <td>${gift.guest?.phone || '—'}</td>
-                <td>${gift.guest?.tableNumber ? `តុលេខ ${gift.guest.tableNumber}` : '—'}</td>
                 <td>${methodLabel}</td>
                 <td class="num">${usdAmt}</td>
                 <td class="num">${khrAmt}</td>
@@ -408,7 +407,6 @@ function ClerkReconciliationDetailContent() {
                   <th>#</th>
                   <th>ឈ្មោះភ្ញៀវចូលរួម</th>
                   <th>លេខទូរស័ព្ទ</th>
-                  <th>តុលេខ</th>
                   <th>វិធីទូទាត់</th>
                   <th style="text-align:right">ដុល្លារ (USD)</th>
                   <th style="text-align:right">រៀល (KHR)</th>
@@ -419,21 +417,21 @@ function ClerkReconciliationDetailContent() {
               <tbody>${rowsHtml}</tbody>
               <tfoot>
                 <tr>
-                  <td colspan="5" style="text-align:right">សរុបសាច់ប្រាក់ទំព័រទី ${pageNum} (Cash):</td>
+                  <td colspan="4" style="text-align:right">សរុបសាច់ប្រាក់ទំព័រទី ${pageNum} (Cash):</td>
                   <td class="num">${formatCurrency(pageCashUSD, 'USD')}</td>
                   <td class="num">${formatCurrency(pageCashKHR, 'KHR')}</td>
                   <td></td>
                   <td></td>
                 </tr>
                 <tr>
-                  <td colspan="5" style="text-align:right">សរុប KHQR ទំព័រទី ${pageNum}:</td>
+                  <td colspan="4" style="text-align:right">សរុប KHQR ទំព័រទី ${pageNum}:</td>
                   <td class="num">${formatCurrency(pageQrUSD, 'USD')}</td>
                   <td class="num">${formatCurrency(pageQrKHR, 'KHR')}</td>
                   <td></td>
                   <td></td>
                 </tr>
                 <tr class="page-total">
-                  <td colspan="5" style="text-align:right">សរុបប្រចាំទំព័រទី ${pageNum} (Page Total):</td>
+                  <td colspan="4" style="text-align:right">សរុបប្រចាំទំព័រទី ${pageNum} (Page Total):</td>
                   <td class="num">${formatCurrency(pageTotalUSD, 'USD')}</td>
                   <td class="num">${formatCurrency(pageTotalKHR, 'KHR')}</td>
                   <td></td>
@@ -443,7 +441,7 @@ function ClerkReconciliationDetailContent() {
                   isLastPage && totalPages > 1
                     ? `
                   <tr class="grand">
-                    <td colspan="5" style="text-align:right">សរុបរួមគ្រប់ទំព័រទាំងអស់ (Grand Total):</td>
+                    <td colspan="4" style="text-align:right">សរុបរួមគ្រប់ទំព័រទាំងអស់ (Grand Total):</td>
                     <td class="num">${formatCurrency(summary?.totalUSD || 0, 'USD')}</td>
                     <td class="num">${formatCurrency(summary?.totalKHR || 0, 'KHR')}</td>
                     <td></td>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { recordGiftSchema, RecordGiftFormData, RecordGiftFormInput } from '@/schemas/gift.schema';
@@ -8,6 +8,7 @@ import { useWeddings, useBankAccounts } from '@/hooks/use-weddings';
 import { useActiveWedding } from '@/context/wedding-context';
 import { useGifts, useRecordGift, useDeleteGift, usePresignedUploadUrl } from '@/hooks/use-gifts';
 import { useGuestSearch } from '@/hooks/use-guests';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -16,7 +17,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/ui/table';
 import { RowsPerPageSelect } from '@/components/common/rows-per-page-select';
 import { CustomSelect } from '@/components/ui/custom-select';
-import { formatCurrency, normalizeKhmerDigits } from '@/lib/utils';
+import { formatAmountInput, formatCurrency, normalizeKhmerDigits } from '@/lib/utils';
 import {
   getAllProvinces,
   getDistrictsByProvince,
@@ -44,7 +45,6 @@ import { toast } from 'sonner';
 export default function GiftsPage() {
   const { activeWedding: currentWedding, activeWeddingId: weddingId } = useActiveWedding();
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [guestSearch, setGuestSearch] = useState('');
   const [selectedGuestName, setSelectedGuestName] = useState('');
   const [currencyFilter, setCurrencyFilter] = useState('');
@@ -52,17 +52,16 @@ export default function GiftsPage() {
   const [tableSearch, setTableSearch] = useState('');
   const [uploadingSlip, setUploadingSlip] = useState(false);
   const [deleteGiftIds, setDeleteGiftIds] = useState<string[] | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Pagination states
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-
-  // Cascading Cambodia location states
-  const [selectedProvinceCode, setSelectedProvinceCode] = useState('');
-  const [selectedDistrictCode, setSelectedDistrictCode] = useState('');
-  const provinces = getAllProvinces();
-  const districts = getDistrictsByProvince(selectedProvinceCode);
-  const communes = getCommunesByDistrict(selectedDistrictCode);
 
   // Queries & Mutations
   const { data: giftsData, isLoading: loadingGifts } = useGifts(
@@ -106,8 +105,14 @@ export default function GiftsPage() {
   const isCreateGuest = watch('createGuestProfile');
   const uploadedReceiptUrl = watch('receiptImageUrl');
 
-  // Open entry modal
-  const openModal = () => {
+  useEffect(() => {
+    if (weddingId) {
+      setValue('weddingId', weddingId, { shouldValidate: true });
+    }
+  }, [weddingId, setValue]);
+
+  // Reset entry form
+  const resetEntryForm = () => {
     reset({
       weddingId,
       currencyMode: 'KHR',
@@ -129,9 +134,6 @@ export default function GiftsPage() {
     });
     setGuestSearch('');
     setSelectedGuestName('');
-    setSelectedProvinceCode('');
-    setSelectedDistrictCode('');
-    setIsModalOpen(true);
   };
 
   // Select an existing guest from autocomplete
@@ -156,20 +158,11 @@ export default function GiftsPage() {
     setValue('commune', guest.commune || '');
     setValue('village', guest.village || '');
     if (guest.side) setValue('side', guest.side);
-
-    // Sync province selection if name matches
-    if (guest.province) {
-      const p = provinces.find((pr) => pr.nameKm === guest.province || pr.nameEn === guest.province);
-      if (p) {
-        setSelectedProvinceCode(p.code);
-        if (guest.district) {
-          const dList = getDistrictsByProvince(p.code);
-          const d = dList.find((di) => di.nameKm === guest.district || di.nameEn === guest.district);
-          if (d) setSelectedDistrictCode(d.code);
-        }
-      }
-    }
     setGuestSearch('');
+    requestAnimationFrame(() => {
+      const nextTarget = formRef.current?.querySelector<HTMLElement>('[data-guest-next]');
+      nextTarget?.focus();
+    });
   };
 
   // Upload slip to S3 directly via presigned URL
@@ -235,9 +228,11 @@ export default function GiftsPage() {
           : `${Number(parsed.amountKHR).toLocaleString()} ៛`;
 
       toast.success(`បានកត់ត្រា ${summaryText} ពី ${parsed.guestNameSnapshot} ដោយជោគជ័យ!`);
-      setIsModalOpen(false);
-    } catch {
-      toast.error('មានបញ្ហាក្នុងការកត់ត្រាចំណងដៃ');
+      resetEntryForm();
+    } catch (err: unknown) {
+      const rawMsg = (err as { response?: { data?: { message?: string | string[] } } })?.response?.data?.message;
+      const msg = Array.isArray(rawMsg) ? rawMsg[0] : rawMsg;
+      toast.error(msg || 'មានបញ្ហាក្នុងការកត់ត្រាចំណងដៃ');
     }
   };
 
@@ -253,27 +248,8 @@ export default function GiftsPage() {
   };
 
   return (
-    <div className="space-y-6 font-khmer-body">
-      {/* Header & New Envelope Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-khmer-body text-2xl sm:text-3xl font-bold tracking-tight text-[#212E1E]">
-            កត់ត្រាចំណងដៃ
-          </h1>
-          <p className="font-khmer-body text-xs sm:text-sm text-[#5C6E57] mt-1">
-            ប្រព័ន្ធកត់ត្រាចំណងដៃសាច់ប្រាក់ និងស្កេន KHQR ធនាគារក្នុងពេលតែមួយយ៉ាងរហ័ស។
-          </p>
-        </div>
-        <Button
-          onClick={openModal}
-          size="lg"
-          className="bg-[#243521] hover:bg-[#1A2617] text-white font-khmer-heading font-bold rounded-full px-6 shadow-md border border-[#C59F54]/40 cursor-pointer"
-        >
-          <Plus className="mr-2 h-5 w-5 text-[#E6C673]" /> កត់ត្រាស្រោមថ្មី
-        </Button>
-      </div>
-
-      {/* Filter and Search Bar */}
+    <div className="space-y-5 font-khmer-body">
+      {/* Filter and Search Bar (Full Width Above Both Columns) */}
       <Card className="p-4 bg-gradient-to-b from-white/25 via-white/5 to-white/15 backdrop-blur-sm backdrop-saturate-150 border border-white/85 shadow-[0_8px_32px_rgba(36,53,33,0.12),inset_0_2px_4px_rgba(255,255,255,0.95),inset_0_-1px_3px_rgba(255,255,255,0.5)] rounded-2xl">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1 min-w-[220px]">
@@ -370,6 +346,9 @@ export default function GiftsPage() {
         </div>
       </Card>
 
+      {/* 2-Column Split Layout: Left = Inline Registration Form, Right = Gifts Table */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start w-full">
+        <div className="xl:col-span-7 2xl:col-span-8 space-y-5 min-w-0 order-2">
       {/* Gifts Table */}
       <Card className="border border-white/85 overflow-hidden bg-gradient-to-b from-white/25 via-white/5 to-white/15 backdrop-blur-sm backdrop-saturate-150 rounded-2xl shadow-[0_8px_32px_rgba(36,53,33,0.12),inset_0_2px_4px_rgba(255,255,255,0.95),inset_0_-1px_3px_rgba(255,255,255,0.5)]">
         <Table>
@@ -385,19 +364,19 @@ export default function GiftsPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loadingGifts ? (
+            {!mounted || loadingGifts ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-10 text-[#63765E]">
                   <Loader2 className="h-6 w-6 animate-spin mx-auto text-[#4E8B7C] mb-2" />
                   កំពុងផ្ទុកទិន្នន័យចំណងដៃ...
                 </TableCell>
               </TableRow>
-            ) : giftsData?.data?.length === 0 ? (
+            ) : !giftsData?.data?.length ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center py-12 text-[#63765E]">
                   <Receipt className="h-8 w-8 mx-auto text-[#C59F54] mb-2 opacity-60" />
                   <p className="font-khmer-heading text-sm font-bold text-[#212E1E]">មិនទាន់មានទិន្នន័យកត់ត្រានៅឡើយទេ</p>
-                  <p className="text-xs text-[#8A9C84] mt-1">ចុចប៊ូតុង «កត់ត្រាស្រោមថ្មី» ដើម្បីចាប់ផ្តើមកត់ចំណងដៃ</p>
+                  <p className="text-xs text-[#8A9C84] mt-1">បំពេញទម្រង់នៅខាងឆ្វេង ដើម្បីចាប់ផ្តើមកត់ចំណងដៃ</p>
                 </TableCell>
               </TableRow>
             ) : (
@@ -555,10 +534,11 @@ export default function GiftsPage() {
           </div>
         </div>
       </Card>
+        </div>
 
-      {/* ALL-IN-ONE REGISTRATION MODAL (STRUCTURED STEPPED CARD UI) */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen} className="max-w-[95vw] lg:max-w-[80vw]">
-        <DialogContent className="p-0 overflow-hidden flex flex-col bg-[#FAF8F3] border border-[#E2D7C0] rounded-3xl font-khmer-body shadow-2xl max-h-[92dvh]">
+      {/* ALL-IN-ONE REGISTRATION INLINE PANEL (LEFT COLUMN) */}
+      <div className="xl:col-span-5 2xl:col-span-4 order-1">
+        <div className="overflow-hidden flex flex-col bg-gradient-to-b from-white/25 via-white/5 to-white/15 backdrop-blur-sm backdrop-saturate-150 border border-white/85 rounded-3xl font-khmer-body shadow-[0_8px_32px_rgba(36,53,33,0.12),inset_0_2px_4px_rgba(255,255,255,0.95),inset_0_-1px_3px_rgba(255,255,255,0.5)]">
           {/* Dynamic Animated Progress Bar */}
           {(() => {
             const hasAmount =
@@ -569,11 +549,8 @@ export default function GiftsPage() {
                 : Number(watch('amountUSD') || 0) > 0 && Number(watch('amountKHR') || 0) > 0;
             const fields = [
               Boolean(selectedGuestName || watch('guestNameSnapshot')?.trim()),
-              Boolean(watch('phone')?.trim()),
-              Boolean(String(watch('tableNumber') ?? '').trim()),
-              Boolean(selectedProvinceCode),
               hasAmount,
-              Boolean(watch('wishes')?.trim() || (currentPaymentMethod === 'QR_CODE' && (watch('bankAccountId') || uploadedReceiptUrl))),
+              Boolean(currentPaymentMethod === 'CASH' || (currentPaymentMethod === 'QR_CODE' && (watch('bankAccountId') || uploadedReceiptUrl))),
             ];
             const pct = Math.round((fields.filter(Boolean).length / fields.length) * 100);
             return (
@@ -587,9 +564,9 @@ export default function GiftsPage() {
           })()}
 
           {/* Clean Header */}
-          <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#EFE9DC] flex items-center justify-between shrink-0">
+          <div className="px-5 py-4 bg-transparent border-b border-white/50 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
-              <div className="h-9 w-9 rounded-xl bg-[#F6EFE0] border border-[#C59F54]/30 flex items-center justify-center text-[#8C6D23] shrink-0">
+              <div className="h-9 w-9 rounded-xl bg-white/65 border border-[#C59F54]/35 flex items-center justify-center text-[#8C6D23] shrink-0 shadow-2xs">
                 <Gift className="h-4.5 w-4.5" />
               </div>
               <div>
@@ -598,19 +575,20 @@ export default function GiftsPage() {
                 </h2>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsModalOpen(false)}
-              className="h-8 w-8 rounded-full bg-[#FAF6EE] hover:bg-[#EFE9DC] text-[#63765E] hover:text-[#212E1E] flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
-            <div className="flex flex-col lg:flex-row gap-5 items-stretch">
-              {/* CARD 1: Guest Information */}
-              <div className="flex-1 bg-white rounded-2xl p-5 sm:p-6 border border-[#E8DFC9] shadow-2xs space-y-4">
+          <form
+            ref={formRef}
+            onSubmit={handleSubmit(onSubmit, (formErrors) => {
+              const firstMsg = Object.values(formErrors)[0]?.message;
+              toast.error(firstMsg ? String(firstMsg) : 'សូមពិនិត្យព័ត៌មានដែលបានបញ្ចូលម្តងទៀត');
+            })}
+            onKeyDown={handleFormArrowNavigation}
+            className="p-5 sm:p-6 space-y-5"
+          >
+            <div className="flex flex-col gap-5 items-stretch">
+              {/* SECTION 1: Guest Information */}
+              <div className="flex-1 bg-transparent space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
                     <span className="h-6 w-6 rounded-full border border-[#C59F54] bg-[#F6EFE0] text-[#8C6D23] text-xs font-bold flex items-center justify-center shrink-0">
@@ -648,7 +626,7 @@ export default function GiftsPage() {
                         type="button"
                         onClick={() => {
                           setSelectedGuestName('');
-                          setValue('guestId', '');
+                          setValue('guestId', undefined);
                           setGuestSearch('');
                         }}
                         className="text-xs px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-semibold cursor-pointer transition-colors"
@@ -678,7 +656,17 @@ export default function GiftsPage() {
                             setGuestSearch(val);
                             setValue('guestNameSnapshot', val, { shouldValidate: true });
                           }}
-                          className="pl-9 bg-white border-[#D8C7A8] rounded-xl h-10 text-xs sm:text-sm font-semibold"
+                          onKeyDown={(e) => {
+                            if (e.key === 'ArrowDown' && searchResults && searchResults.length > 0) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const firstItem = formRef.current?.querySelector<HTMLElement>(
+                                '[data-autocomplete-item]',
+                              );
+                              firstItem?.focus();
+                            }
+                          }}
+                          className="pl-9 bg-white border-[#D8C7A8] focus:border-[#C59F54] focus-visible:ring-2 focus-visible:ring-[#C59F54]/40 rounded-xl h-10 text-xs sm:text-sm font-semibold"
                         />
                       </div>
 
@@ -692,12 +680,28 @@ export default function GiftsPage() {
                           <div className="p-2 bg-[#F8F5EE] text-[11px] text-[#63765E] font-khmer-heading font-semibold">
                             រកឃើញភ្ញៀវក្នុងប្រព័ន្ធ ({searchResults.length}) — ចុចលើឈ្មោះដើម្បីជ្រើសរើស
                           </div>
-                          {searchResults.map((g) => (
+                          {searchResults.map((g, gIdx) => (
                             <button
                               type="button"
                               key={g.id}
+                              data-autocomplete-item
+                              data-skip-arrow
                               onClick={() => handleSelectGuest(g)}
-                              className="w-full text-left p-2.5 text-xs hover:bg-[#FAF8F3] flex justify-between items-center transition-colors cursor-pointer"
+                              onKeyDown={(e) => {
+                                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  const items = Array.from(
+                                    formRef.current?.querySelectorAll<HTMLElement>('[data-autocomplete-item]') || [],
+                                  );
+                                  const nextIdx =
+                                    e.key === 'ArrowDown'
+                                      ? (gIdx + 1) % items.length
+                                      : (gIdx - 1 + items.length) % items.length;
+                                  items[nextIdx]?.focus();
+                                }
+                              }}
+                              className="w-full text-left p-2.5 text-xs hover:bg-[#FAF8F3] focus:bg-[#FAF3E6] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C59F54] flex justify-between items-center transition-colors cursor-pointer"
                             >
                               <div>
                                 <span className="font-bold text-[#212E1E]">{g.name}</span>
@@ -715,37 +719,201 @@ export default function GiftsPage() {
                     </div>
                   )}
 
-                <div className="grid grid-cols-2 gap-4">
+                {/* AMOUNT & PAYMENT (Right below Guest Name, above Guest Side) */}
+                <div className="pt-4 border-t border-white/50 space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="h-6 w-6 rounded-full border border-[#C59F54] bg-[#F6EFE0] text-[#8C6D23] text-xs font-bold flex items-center justify-center shrink-0">
+                      ២
+                    </span>
+                    <span className="text-sm font-semibold text-[#243521]">ចំនួនទឹកប្រាក់ &amp; ការទូទាត់</span>
+                  </div>
+
+                  {/* Radio-style Currency Mode Selector (KHR only / USD only / Both) */}
                   <div className="space-y-2.5">
                     <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
-                      លេខទូរស័ព្ទ <span className="text-[#8A9C84] font-normal">(ស្រេចចិត្ត)</span>
+                      រូបិយប័ណ្ណ
                     </label>
-                    <Input
-                      {...register('phone')}
-                      placeholder="012 345 678"
-                      className="h-11 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-khmer-body text-[#212E1E] transition-all"
-                    />
+                    <div className="flex flex-wrap items-center gap-4 sm:gap-5 min-h-9">
+                      {[
+                        { value: 'KHR', label: 'រៀល (៛)' },
+                        { value: 'USD', label: 'ដុល្លារ ($)' },
+                        { value: 'BOTH', label: 'ទាំងពីរ (ដុល្លារ & រៀល)' },
+                      ].map((curr) => {
+                        const active = currentCurrencyMode === curr.value;
+                        return (
+                          <button
+                            key={curr.value}
+                            type="button"
+                            data-guest-next={curr.value === 'KHR' ? 'true' : undefined}
+                            onClick={() => {
+                              const mode = curr.value as 'KHR' | 'USD' | 'BOTH';
+                              setValue('currencyMode', mode, { shouldValidate: true });
+                              if (mode === 'KHR') {
+                                setValue('currency', 'KHR');
+                                if (!Number(watch('amountKHR') || 0)) {
+                                  setValue('amountKHR', '60000', { shouldValidate: true });
+                                }
+                              } else if (mode === 'USD') {
+                                setValue('currency', 'USD');
+                                if (!Number(watch('amountUSD') || 0)) {
+                                  setValue('amountUSD', '15', { shouldValidate: true });
+                                }
+                              } else {
+                                setValue('currency', 'USD');
+                                if (!Number(watch('amountUSD') || 0)) {
+                                  setValue('amountUSD', '15', { shouldValidate: true });
+                                }
+                                if (!Number(watch('amountKHR') || 0)) {
+                                  setValue('amountKHR', '60000', { shouldValidate: true });
+                                }
+                              }
+                            }}
+                            className="flex items-center gap-2 text-xs font-medium cursor-pointer group rounded-lg px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59F54]"
+                          >
+                            <span
+                              className={`h-4 w-4 rounded-full border flex items-center justify-center transition-colors ${
+                                active
+                                  ? 'border-[#243521] bg-white'
+                                  : 'border-[#D8C7A8] group-hover:border-[#C59F54]'
+                              }`}
+                            >
+                              {active && <span className="h-2 w-2 rounded-full bg-[#243521]" />}
+                            </span>
+                            <span className={active ? 'font-semibold text-[#243521]' : 'text-[#5C6E57]'}>
+                              {curr.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  {/* Amount Input(s) based on Currency Mode */}
+                  <div className={currentCurrencyMode === 'BOTH' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5' : ''}>
+                    {(currentCurrencyMode === 'USD' || currentCurrencyMode === 'BOTH') && (
+                      <div className="space-y-2">
+                        <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
+                          ចំនួនទឹកប្រាក់ដុល្លារ ($) <span className="text-rose-500">*</span>
+                        </label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={formatAmountInput(watch('amountUSD') ?? '')}
+                          onChange={(e) => {
+                            const val = formatAmountInput(e.target.value);
+                            setValue('amountUSD', val, { shouldValidate: true });
+                          }}
+                          placeholder="ឧ. 50"
+                          className="h-12 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-lg sm:text-xl font-bold tracking-wide tabular-nums text-[#182615] placeholder:text-sm placeholder:font-normal transition-all"
+                        />
+                        {errors.amountUSD && (
+                          <p className="text-xs text-rose-500 pl-1">{errors.amountUSD.message}</p>
+                        )}
+                      </div>
+                    )}
+
+                    {(currentCurrencyMode === 'KHR' || currentCurrencyMode === 'BOTH') && (
+                      <div className="space-y-2">
+                        <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
+                          ចំនួនទឹកប្រាក់រៀល (៛) <span className="text-rose-500">*</span>
+                        </label>
+                        <Input
+                          type="text"
+                          inputMode="decimal"
+                          value={formatAmountInput(watch('amountKHR') ?? '')}
+                          onChange={(e) => {
+                            const val = formatAmountInput(e.target.value);
+                            setValue('amountKHR', val, { shouldValidate: true });
+                          }}
+                          placeholder="ឧ. 60,000"
+                          className="h-12 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-lg sm:text-xl font-bold tracking-wide tabular-nums text-[#182615] placeholder:text-sm placeholder:font-normal transition-all"
+                        />
+                        {errors.amountKHR && (
+                          <p className="text-xs text-rose-500 pl-1">{errors.amountKHR.message}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Payment Method */}
                   <div className="space-y-2.5">
-                    <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
-                      តុលេខ <span className="text-[#8A9C84] font-normal">(ស្រេចចិត្ត)</span>
-                    </label>
-                      <Input
-                        type="text"
-                        inputMode="numeric"
-                        value={watch('tableNumber') ?? ''}
-                        onChange={(e) => {
-                          const val = normalizeKhmerDigits(e.target.value);
-                          setValue('tableNumber', val, { shouldValidate: true });
-                        }}
-                        placeholder="ឧ. 12"
-                        className="h-11 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-khmer-body text-[#212E1E] transition-all"
-                      />
+                    <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">វិធីសាស្ត្រទូទាត់</label>
+                    <div className="flex items-center gap-6 h-11">
+                      {[
+                        { value: 'CASH', label: 'សាច់ប្រាក់សុទ្ធ' },
+                        { value: 'QR_CODE', label: 'ស្កេន KHQR ធនាគារ' },
+                      ].map((pm) => {
+                        const active = currentPaymentMethod === pm.value;
+                        return (
+                          <button
+                            key={pm.value}
+                            type="button"
+                            onClick={() => setValue('paymentMethod', pm.value as 'CASH' | 'QR_CODE')}
+                            className="flex items-center gap-2 text-xs font-medium cursor-pointer group rounded-lg px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59F54]"
+                          >
+                            <span
+                              className={`h-4 w-4 rounded-full border flex items-center justify-center transition-colors ${
+                                active
+                                  ? 'border-[#243521] bg-white'
+                                  : 'border-[#D8C7A8] group-hover:border-[#C59F54]'
+                              }`}
+                            >
+                              {active && <span className="h-2 w-2 rounded-full bg-[#243521]" />}
+                            </span>
+                            <span className={active ? 'font-semibold text-[#243521]' : 'text-[#5C6E57]'}>
+                              {pm.label}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
+
+                  {/* QR Payment details */}
+                  {currentPaymentMethod === 'QR_CODE' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#F0EAE1] text-xs">
+                      <div>
+                        <label className="font-medium text-[#3E513A] block mb-2">គណនីធនាគារ</label>
+                        <CustomSelect
+                          value={watch('bankAccountId') || ''}
+                          onChange={(val) => setValue('bankAccountId', val)}
+                          options={(bankAccounts || []).map((b) => ({
+                            value: b.id,
+                            label: `${b.bankName} (${b.accountNumber})`,
+                          }))}
+                          placeholder="ជ្រើសរើសគណនី"
+                          className="h-10"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-medium text-[#3E513A] block mb-2">លេខកូដប្រតិបត្តិការ</label>
+                        <Input
+                          {...register('transactionRef')}
+                          placeholder="ឧ. ABA-TRX-1928"
+                          className="h-10 text-xs bg-white border-[#DFD5C3] rounded-xl font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="font-medium text-[#3E513A] block mb-2">វិក្កយបត្រ / បង្កាន់ដៃ</label>
+                        <label className="flex items-center justify-center h-10 px-3 rounded-xl border border-dashed border-[#D8C7A8] hover:border-[#C59F54] bg-[#FAF8F3]/60 hover:bg-white text-xs text-[#3E513A] cursor-pointer transition-all truncate">
+                          {uploadingSlip ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-[#C59F54]" />
+                          ) : uploadedReceiptUrl ? (
+                            <span className="text-emerald-700 font-semibold">✓ បានភ្ជាប់រួច</span>
+                          ) : (
+                            <span>ជ្រើសរើសរូបភាព</span>
+                          )}
+                          <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                        </label>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Guest Side Selection (Groom / Bride / Both) */}
-                <div className="space-y-2">
+                <div className="space-y-2 pt-3 border-t border-white/50">
                   <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
                     ខាងភ្ញៀវ
                   </label>
@@ -765,7 +933,7 @@ export default function GiftsPage() {
                               shouldValidate: true,
                             })
                           }
-                          className="flex items-center gap-2 text-xs font-medium cursor-pointer group"
+                          className="flex items-center gap-2 text-xs font-medium cursor-pointer group rounded-lg px-1.5 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C59F54]"
                         >
                           <span
                             className={`h-4 w-4 rounded-full border flex items-center justify-center transition-colors ${
@@ -785,58 +953,6 @@ export default function GiftsPage() {
                   </div>
                 </div>
 
-                {/* Clean Address Section (NO nested box) */}
-                <div className="pt-2 border-t border-[#F0EAE1] space-y-2">
-                  <p className="text-xs font-semibold text-[#3E513A] font-khmer-body">
-                    អាសយដ្ឋានភ្ញៀវ <span className="text-[#8A9C84] font-normal">(ស្រេចចិត្ត)</span>
-                  </p>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="text-xs text-[#63765E] block mb-2">ខេត្ត/ក្រុង</label>
-                      <CustomSelect
-                        value={selectedProvinceCode}
-                        onChange={(code) => {
-                          setSelectedProvinceCode(code);
-                          const p = provinces.find((pr) => pr.code === code);
-                          setValue('province', p?.nameKm || '');
-                          setSelectedDistrictCode('');
-                          setValue('district', '');
-                          setValue('commune', '');
-                        }}
-                        options={provinces.map((p) => ({ value: p.code, label: p.nameKm }))}
-                        placeholder="ជ្រើសរើស"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs text-[#63765E] block mb-2">ស្រុក/ខណ្ឌ</label>
-                      <CustomSelect
-                        value={selectedDistrictCode}
-                        disabled={!selectedProvinceCode}
-                        onChange={(code) => {
-                          setSelectedDistrictCode(code);
-                          const d = districts.find((dist) => dist.code === code);
-                          setValue('district', d?.nameKm || '');
-                          setValue('commune', '');
-                        }}
-                        options={districts.map((d) => ({ value: d.code, label: d.nameKm }))}
-                        placeholder="ជ្រើសរើស"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs text-[#63765E] block mb-2">ឃុំ/សង្កាត់</label>
-                      <CustomSelect
-                        value={watch('commune') || ''}
-                        disabled={!selectedDistrictCode}
-                        onChange={(val) => setValue('commune', val)}
-                        options={communes.map((c) => ({ value: c.nameKm, label: c.nameKm }))}
-                        placeholder="ជ្រើសរើស"
-                      />
-                    </div>
-                  </div>
-                </div>
-
                 {/* Guest Note (Optional) */}
                 <div className="space-y-2 pt-1">
                   <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
@@ -849,210 +965,6 @@ export default function GiftsPage() {
                   />
                 </div>
               </div>
-
-              {/* CARD 2: Amount, Payment & Wishes */}
-              <div className="flex-1 bg-white rounded-2xl p-5 sm:p-6 border border-[#E8DFC9] shadow-2xs space-y-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="h-6 w-6 rounded-full border border-[#C59F54] bg-[#F6EFE0] text-[#8C6D23] text-xs font-bold flex items-center justify-center shrink-0">
-                    ២
-                  </span>
-                  <span className="text-sm font-semibold text-[#243521]">ចំនួនទឹកប្រាក់ &amp; ការទូទាត់</span>
-                </div>
-
-                {/* Radio-style Currency Mode Selector (KHR only / USD only / Both) */}
-                <div className="space-y-2.5">
-                  <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
-                    រូបិយប័ណ្ណ
-                  </label>
-                  <div className="flex flex-wrap items-center gap-4 sm:gap-5 min-h-9">
-                    {[
-                      { value: 'KHR', label: 'រៀល (៛)' },
-                      { value: 'USD', label: 'ដុល្លារ ($)' },
-                      { value: 'BOTH', label: 'ទាំងពីរ (ដុល្លារ & រៀល)' },
-                    ].map((curr) => {
-                      const active = currentCurrencyMode === curr.value;
-                      return (
-                        <button
-                          key={curr.value}
-                          type="button"
-                          onClick={() => {
-                            const mode = curr.value as 'KHR' | 'USD' | 'BOTH';
-                            setValue('currencyMode', mode, { shouldValidate: true });
-                            if (mode === 'KHR') {
-                              setValue('currency', 'KHR');
-                              if (!Number(watch('amountKHR') || 0)) {
-                                setValue('amountKHR', '60000', { shouldValidate: true });
-                              }
-                            } else if (mode === 'USD') {
-                              setValue('currency', 'USD');
-                              if (!Number(watch('amountUSD') || 0)) {
-                                setValue('amountUSD', '15', { shouldValidate: true });
-                              }
-                            } else {
-                              setValue('currency', 'USD');
-                              if (!Number(watch('amountUSD') || 0)) {
-                                setValue('amountUSD', '15', { shouldValidate: true });
-                              }
-                              if (!Number(watch('amountKHR') || 0)) {
-                                setValue('amountKHR', '60000', { shouldValidate: true });
-                              }
-                            }
-                          }}
-                          className="flex items-center gap-2 text-xs font-medium cursor-pointer group"
-                        >
-                          <span
-                            className={`h-4 w-4 rounded-full border flex items-center justify-center transition-colors ${
-                              active
-                                ? 'border-[#243521] bg-white'
-                                : 'border-[#D8C7A8] group-hover:border-[#C59F54]'
-                            }`}
-                          >
-                            {active && <span className="h-2 w-2 rounded-full bg-[#243521]" />}
-                          </span>
-                          <span className={active ? 'font-semibold text-[#243521]' : 'text-[#5C6E57]'}>
-                            {curr.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Amount Input(s) based on Currency Mode */}
-                <div className={currentCurrencyMode === 'BOTH' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3.5' : ''}>
-                  {(currentCurrencyMode === 'USD' || currentCurrencyMode === 'BOTH') && (
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
-                        ចំនួនទឹកប្រាក់ដុល្លារ ($) <span className="text-rose-500">*</span>
-                      </label>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        value={watch('amountUSD') ?? ''}
-                        onChange={(e) => {
-                          const val = normalizeKhmerDigits(e.target.value);
-                          setValue('amountUSD', val, { shouldValidate: true });
-                        }}
-                        placeholder="ឧ. 50"
-                        className="h-11 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-khmer-body font-medium text-[#212E1E] transition-all"
-                      />
-                      {errors.amountUSD && (
-                        <p className="text-xs text-rose-500 pl-1">{errors.amountUSD.message}</p>
-                      )}
-                    </div>
-                  )}
-
-                  {(currentCurrencyMode === 'KHR' || currentCurrencyMode === 'BOTH') && (
-                    <div className="space-y-2">
-                      <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
-                        ចំនួនទឹកប្រាក់រៀល (៛) <span className="text-rose-500">*</span>
-                      </label>
-                      <Input
-                        type="text"
-                        inputMode="decimal"
-                        value={watch('amountKHR') ?? ''}
-                        onChange={(e) => {
-                          const val = normalizeKhmerDigits(e.target.value);
-                          setValue('amountKHR', val, { shouldValidate: true });
-                        }}
-                        placeholder="ឧ. 60000"
-                        className="h-11 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-khmer-body font-medium text-[#212E1E] transition-all"
-                      />
-                      {errors.amountKHR && (
-                        <p className="text-xs text-rose-500 pl-1">{errors.amountKHR.message}</p>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {/* Payment Method */}
-                <div className="space-y-2.5">
-                  <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">វិធីសាស្ត្រទូទាត់</label>
-                  <div className="flex items-center gap-6 h-11">
-                    {[
-                      { value: 'CASH', label: 'សាច់ប្រាក់សុទ្ធ' },
-                      { value: 'QR_CODE', label: 'ស្កេន KHQR ធនាគារ' },
-                    ].map((pm) => {
-                      const active = currentPaymentMethod === pm.value;
-                      return (
-                        <button
-                          key={pm.value}
-                          type="button"
-                          onClick={() => setValue('paymentMethod', pm.value as 'CASH' | 'QR_CODE')}
-                          className="flex items-center gap-2 text-xs font-medium cursor-pointer group"
-                        >
-                          <span
-                            className={`h-4 w-4 rounded-full border flex items-center justify-center transition-colors ${
-                              active
-                                ? 'border-[#243521] bg-white'
-                                : 'border-[#D8C7A8] group-hover:border-[#C59F54]'
-                            }`}
-                          >
-                            {active && <span className="h-2 w-2 rounded-full bg-[#243521]" />}
-                          </span>
-                          <span className={active ? 'font-semibold text-[#243521]' : 'text-[#5C6E57]'}>
-                            {pm.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Wishes on its own full-width line */}
-                <div className="space-y-2.5">
-                  <label className="text-xs font-medium text-[#3E513A] font-khmer-body block">
-                    ពាក្យជូនពរ <span className="text-[#8A9C84] font-normal">(ស្រេចចិត្ត)</span>
-                  </label>
-                  <Input
-                    {...register('wishes')}
-                    placeholder="ឧ. សូមឱ្យស្រឡាញ់គ្នារហូតដល់ចាស់កោងខ្នង!"
-                    className="h-11 bg-white border-[#DFD5C3] focus:border-[#C59F54] rounded-xl text-sm font-khmer-body text-[#212E1E] transition-all"
-                  />
-                </div>
-
-                {/* QR Payment details */}
-                {currentPaymentMethod === 'QR_CODE' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-[#F0EAE1] text-xs">
-                    <div>
-                      <label className="font-medium text-[#3E513A] block mb-2">គណនីធនាគារ</label>
-                      <CustomSelect
-                        value={watch('bankAccountId') || ''}
-                        onChange={(val) => setValue('bankAccountId', val)}
-                        options={(bankAccounts || []).map((b) => ({
-                          value: b.id,
-                          label: `${b.bankName} (${b.accountNumber})`,
-                        }))}
-                        placeholder="ជ្រើសរើសគណនី"
-                        className="h-10"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="font-medium text-[#3E513A] block mb-2">លេខកូដប្រតិបត្តិការ</label>
-                      <Input
-                        {...register('transactionRef')}
-                        placeholder="ឧ. ABA-TRX-1928"
-                        className="h-10 text-xs bg-white border-[#DFD5C3] rounded-xl font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="font-medium text-[#3E513A] block mb-2">វិក្កយបត្រ / បង្កាន់ដៃ</label>
-                      <label className="flex items-center justify-center h-10 px-3 rounded-xl border border-dashed border-[#D8C7A8] hover:border-[#C59F54] bg-[#FAF8F3]/60 hover:bg-white text-xs text-[#3E513A] cursor-pointer transition-all truncate">
-                        {uploadingSlip ? (
-                          <Loader2 className="h-4 w-4 animate-spin text-[#C59F54]" />
-                        ) : uploadedReceiptUrl ? (
-                          <span className="text-emerald-700 font-semibold">✓ បានភ្ជាប់រួច</span>
-                        ) : (
-                          <span>ជ្រើសរើសរូបភាព</span>
-                        )}
-                        <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
-                      </label>
-                    </div>
-                  </div>
-                )}
-              </div>
             </div>
 
             {/* Clean Footer Action Bar */}
@@ -1060,10 +972,10 @@ export default function GiftsPage() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsModalOpen(false)}
+                onClick={resetEntryForm}
                 className="h-10 px-5 rounded-xl border-[#D8C7A8] text-[#5C6E57] hover:bg-white cursor-pointer"
               >
-                បោះបង់
+                សម្អាត
               </Button>
               <Button
                 type="submit"
@@ -1079,8 +991,9 @@ export default function GiftsPage() {
               </Button>
             </div>
           </form>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </div>
+      </div>
       {/* DELETE CONFIRMATION DIALOG */}
       <Dialog open={!!deleteGiftIds} onOpenChange={(open) => !open && setDeleteGiftIds(null)}>
         <DialogContent onClose={() => setDeleteGiftIds(null)} className="max-w-md bg-[#FAF8F3] border-[#E8DFC9] rounded-3xl font-khmer-body">

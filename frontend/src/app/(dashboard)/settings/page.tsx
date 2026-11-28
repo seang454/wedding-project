@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useWeddings, useBankAccounts, useAddBankAccount, useSetPrimaryBank, useDeleteBankAccount } from '@/hooks/use-weddings';
 import { useActiveWedding } from '@/context/wedding-context';
 import { usePresignedUploadUrl } from '@/hooks/use-gifts';
+import { handleFormArrowNavigation } from '@/lib/form-navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
@@ -508,7 +509,7 @@ export default function SettingsPage() {
             </button>
           </div>
 
-          <form onSubmit={handleAddBank} className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
+          <form onSubmit={handleAddBank} onKeyDown={handleFormArrowNavigation} className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
             {/* Section Card 1: Bank Details */}
             <div className="bg-white rounded-2xl p-5 border border-[#E8DFC9] shadow-2xs space-y-4">
               <div className="flex items-center gap-2.5">

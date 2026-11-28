@@ -47,3 +47,21 @@ export function normalizeSearchText(val?: string | null): string {
   if (!val) return '';
   return val.replace(/[\s\u200B-\u200D\uFEFF]+/g, '').toLowerCase();
 }
+
+/**
+ * Formats a numeric string/number with thousand-separator commas (e.g. "9839320" -> "9,839,320")
+ * while preserving Khmer digit normalization and an optional decimal point during typing.
+ */
+export function formatAmountInput(val: string | number | null | undefined): string {
+  if (val === '' || val === undefined || val === null) return '';
+  const normalized = normalizeKhmerDigits(String(val)).replace(/[^\d.]/g, '');
+  if (!normalized) return '';
+  const dotIdx = normalized.indexOf('.');
+  if (dotIdx !== -1) {
+    const intRaw = normalized.slice(0, dotIdx);
+    const decRaw = normalized.slice(dotIdx + 1).replace(/\./g, '');
+    const intFormatted = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return `${intFormatted || '0'}.${decRaw}`;
+  }
+  return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
